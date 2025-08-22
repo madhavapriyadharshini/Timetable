@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Safe Timetable</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 24px; }
+    .card { border: 1px solid #ddd; padding: 16px; border-radius: 12px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    input, select, button { padding: 8px; margin: 4px 0; width: 100%; }
+    button { cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #eee; padding: 8px; text-align: left; }
+    th { background: #fafafa; }
+    .ok { color: #0a7; } .err { color: #c22; }
+  </style>
+</head>
+<body>
+  <h1>Safe Timetable</h1>
+  <div class="card">
+    <h2>Add / Edit Timetable Slot</h2>
+    <div class="grid">
+      <label>School ID <input id="schoolId" type="number" value="1"/></label>
+      <label>Grade ID <input id="gradeId" type="number" value="1"/></label>
+      <label>Section ID <input id="sectionId" type="number" value="1"/></label>
+      <label>Subject ID <input id="subjectId" type="number" value="1"/></label>
+      <label>Teacher ID <input id="teacherId" type="number" value="1"/></label>
+      <label>Day
+        <select id="day">
+          <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+          <option>Thursday</option><option>Friday</option><option>Saturday</option>
+        </select>
+      </label>
+      <label>Period (1-8) <input id="period" type="number" min="1" max="8" value="1"/></label>
+      <label>Timetable ID for Edit (optional) <input id="timetableId" type="number" placeholder="leave empty for create"/></label>
+    </div>
+    <button onclick="submitForm()">Submit</button>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Teacher Timetable</h2>
+    <div class="grid">
+      <label>Teacher ID <input id="qTeacherId" type="number" value="1"/></label>
+    </div>
+    <button onclick="loadTeacher()">Load</button>
+    <div id="teacherTbl"></div>
+  </div>
+
+  <div class="card">
+    <h2>Free Slots</h2>
+    <div class="grid">
+      <label>Grade ID <input id="fsGradeId" type="number" value="1"/></label>
+      <label>Section ID <input id="fsSectionId" type="number" value="1"/></label>
+      <label>Day
+        <select id="fsDay">
+          <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+          <option>Thursday</option><option>Friday</option><option>Saturday</option>
+        </select>
+      </label>
+    </div>
+    <button onclick="freeSlots()">Get Free Slots</button>
+    <div id="freeSlots"></div>
+  </div>
+
+  <div class="card">
+    <h2>All Timetables</h2>
+    <button onclick="loadAll()">Refresh</button>
+    <div id="allTbl"></div>
+  </div>
+
+<script>
+async function submitForm(){
+  const payload = {
+    schoolId: +schoolId.value,
+    gradeId: +gradeId.value,
+    sectionId: +sectionId.value,
+    subjectId: +subjectId.value,
+    teacherId: +teacherId.value,
+    dayOfWeek: day.value,
+    period: +period.value
+  };
+  const id = timetableId.value;
+  const url = id ? `/api/timetables/${id}` : `/api/timetables`;
+  const method = id ? "PUT" : "POST";
+  try{
+    const res = await fetch(url, {method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    const data = await res.json();
+    if (!res.ok) throw data;
+    msg.innerHTML = `<p class="ok">Success: ID ${data.timetableId}</p>`;
+    loadAll();
+  }catch(e){
+    msg.innerHTML = `<p class="err">Error: ${e.message || JSON.stringify(e)}</p>`;
+  }
+}
+async function loadTeacher(){
+  const id = +qTeacherId.value;
+  const res = await fetch(`/api/timetables/teacher/${id}`);
+  const data = await res.json();
+  teacherTbl.innerHTML = renderTable(data);
+}
+async function freeSlots(){
+  const params = new URLSearchParams({gradeId: fsGradeId.value, sectionId: fsSectionId.value, day: fsDay.value});
+  const res = await fetch(`/api/timetables/free-slots?` + params.toString());
+  const data = await res.json();
+  freeSlots.innerHTML = `<p>Free Periods: ${data.freePeriods.join(", ") || "None"}</p>`;
+}
+async function loadAll(){
+  const res = await fetch('/api/timetables');
+  const data = await res.json();
+  allTbl.innerHTML = renderTable(data);
+}
+function renderTable(rows){
+  if (!rows.length) return "<p>No data</p>";
+  const head = ["ID","School","Grade","Section","Subject","Teacher","Day","Period"];
+  const body = rows.map(r => `<tr>
+    <td>${r.timetableId}</td>
+    <td>${r.school.name}</td>
+    <td>${r.grade.name}</td>
+    <td>${r.section.name}</td>
+    <td>${r.subject.name}</td>
+    <td>${r.teacher.name}</td>
+    <td>${r.dayOfWeek}</td>
+    <td>${r.period}</td>
+  </tr>`).join("");
+  return `<table><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
+}
+loadAll();
+</script>
+</body>
+</html>
